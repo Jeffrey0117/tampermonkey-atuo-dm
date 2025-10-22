@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Instagram Auto Message Sender (手動模式)
+// @name         Instagram Auto Message Sender (自動模式)
 // @namespace    http://tampermonkey.net/
-// @version      2.0
-// @description  Instagram 訊息自動發送工具 - 手動控制版本
+// @version      3.0
+// @description  Instagram 訊息自動發送工具 - 自動化版本
 // @author       You
 // @match        https://www.instagram.com/*
 // @grant        none
@@ -10,6 +10,11 @@
 
 (function() {
     'use strict';
+
+    // 自動執行設定
+    let isAutoRunning = false;
+    let retryCount = 0;
+    const MAX_RETRY = 3;
 
     // 用戶列表
     const userList = [
@@ -30,11 +35,63 @@
 https://keybox.cc/NSJHKj
 🚀 立即解鎖專屬內容！`;
 
-    // 狀態管理
-    let successCount = 0;
-    let failedCount = 0;
-    let skippedCount = 0;
-    let skippedUsers = [];
+    // localStorage 鍵名
+    const STORAGE_KEY = 'ig_auto_message_progress';
+    
+    // 從 localStorage 載入進度
+    function loadProgress() {
+        try {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                return JSON.parse(saved);
+            }
+        } catch (e) {
+            console.error('載入進度失敗:', e);
+        }
+        return {
+            processedUsers: [],
+            successCount: 0,
+            failedCount: 0,
+            skippedCount: 0,
+            skippedUsers: []
+        };
+    }
+    
+    // 儲存進度到 localStorage
+    function saveProgress() {
+        try {
+            const progress = {
+                processedUsers,
+                successCount,
+                failedCount,
+                skippedCount,
+                skippedUsers
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+            console.log('進度已儲存');
+        } catch (e) {
+            console.error('儲存進度失敗:', e);
+        }
+    }
+    
+    // 清除進度
+    function clearProgress() {
+        localStorage.removeItem(STORAGE_KEY);
+        processedUsers = [];
+        successCount = 0;
+        failedCount = 0;
+        skippedCount = 0;
+        skippedUsers = [];
+        console.log('進度已清除');
+    }
+
+    // 載入已儲存的進度
+    const savedProgress = loadProgress();
+    let processedUsers = savedProgress.processedUsers || [];
+    let successCount = savedProgress.successCount || 0;
+    let failedCount = savedProgress.failedCount || 0;
+    let skippedCount = savedProgress.skippedCount || 0;
+    let skippedUsers = savedProgress.skippedUsers || [];
 
     // 延遲函數
     function sleep(ms) {
@@ -55,45 +112,71 @@ https://keybox.cc/NSJHKj
         }
     }
 
+    // 檢查是否在 direct 頁面
+    function isDirectPage() {
+        return window.location.pathname.includes('/direct/');
+    }
+
+    // 檢查頁面上是否有「發送訊息」按鈕（表示是個人頁面）
+    function hasMessageButton() {
+        const allButtons = document.querySelectorAll('div[role="button"], button');
+        for (let btn of allButtons) {
+            const text = btn.textContent;
+            if (text.includes('發送訊息') || text.includes('Message')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // 發送訊息
-    async function sendMessage() {
+    async function sendMessage(autoMode = false) {
         try {
             const username = getCurrentUsername();
-            if (!username) {
+            if (!username || username === 'direct') {
                 updateStatus('❌ 無法取得用戶名');
-                return;
+                return false;
             }
 
             console.log(`正在發送訊息給: ${username}`);
             updateStatus(`⏳ 正在發送給 ${username}...`);
 
-            // 等待頁面載入
-            await sleep(1500);
+            // 如果不在 direct 頁面，需要先點擊訊息按鈕
+            if (!isDirectPage()) {
+                console.log('在個人頁面，準備點擊訊息按鈕...');
+                
+                // 檢查是否有訊息按鈕
+                if (!hasMessageButton()) {
+                    console.warn(`⚠️ ${username} 沒有訊息按鈕，跳過`);
+                    skippedCount++;
+                    if (!skippedUsers.includes(username)) {
+                        skippedUsers.push(username);
+                    }
+                    if (!processedUsers.includes(username)) {
+                        processedUsers.push(username);
+                    }
+                    saveProgress();
+                    updateStatus(`⚠️ ${username} 無訊息按鈕，已跳過`);
+                    
+                    if (autoMode) {
+                        await sleep(2000);
+                        goToNext();
+                    }
+                    return false;
+                }
 
-            // 尋找訊息按鈕
-            const allButtons = document.querySelectorAll('div[role="button"], button, a');
-            let messageButton = null;
-
-            for (let btn of allButtons) {
-                const text = btn.textContent.toLowerCase();
-                if (text.includes('message') || text.includes('訊息')) {
-                    messageButton = btn;
-                    break;
+                // 點擊訊息按鈕
+                const allButtons = document.querySelectorAll('div[role="button"], button');
+                for (let btn of allButtons) {
+                    const text = btn.textContent;
+                    if (text.includes('發送訊息') || text.includes('Message')) {
+                        console.log('點擊訊息按鈕...');
+                        btn.click();
+                        await sleep(4000);
+                        break;
+                    }
                 }
             }
-
-            if (!messageButton) {
-                console.warn(`⚠️ ${username} 沒有訊息按鈕，已自動跳過`);
-                skippedCount++;
-                skippedUsers.push(username);
-                updateStatus(`⚠️ ${username} 無訊息按鈕，已跳過`);
-                return;
-            }
-
-            // 點擊訊息按鈕
-            console.log('點擊訊息按鈕...');
-            messageButton.click();
-            await sleep(3000);
 
             // 尋找並點擊「展開」按鈕
             const expandButtons = document.querySelectorAll('div[role="button"]');
@@ -129,10 +212,29 @@ https://keybox.cc/NSJHKj
 
             if (!messageInput) {
                 console.error(`❌ 無法找到訊息輸入框`);
+                
+                // 重試機制
+                if (retryCount < MAX_RETRY) {
+                    retryCount++;
+                    console.log(`⏱️ 重試第 ${retryCount} 次...`);
+                    updateStatus(`⏱️ 重試第 ${retryCount} 次...`);
+                    await sleep(2000);
+                    return await sendMessage(autoMode);
+                }
+                
                 updateStatus(`❌ ${username} 無輸入框`);
                 failedCount++;
-                return;
+                retryCount = 0;
+                
+                if (autoMode) {
+                    await sleep(2000);
+                    goToNext();
+                }
+                return false;
             }
+            
+            // 重置重試計數
+            retryCount = 0;
 
             // 輸入訊息 - 針對 lexical editor
             messageInput.focus();
@@ -236,13 +338,54 @@ https://keybox.cc/NSJHKj
 
             console.log(`✅ 成功發送給 ${username}`);
             successCount++;
+            if (!processedUsers.includes(username)) {
+                processedUsers.push(username);
+            }
+            saveProgress();
             updateStatus(`✅ 成功: ${username}`);
+            
+            // 如果是自動模式，繼續下一個
+            if (autoMode) {
+                await sleep(3000);
+                goToNext();
+            }
+            
+            return true;
 
         } catch (error) {
             console.error('發送失敗:', error);
             failedCount++;
             updateStatus(`❌ 發送失敗: ${error.message}`);
+            
+            if (autoMode) {
+                await sleep(2000);
+                goToNext();
+            }
+            return false;
         }
+    }
+    
+    // 開始自動執行
+    function startAuto() {
+        isAutoRunning = true;
+        console.log('🚀 開始自動執行模式');
+        updateStatus('🚀 自動執行中...');
+        
+        // 如果當前用戶還沒處理，就發送訊息
+        const currentUser = getCurrentUsername();
+        if (currentUser && currentUser !== 'direct' && !processedUsers.includes(currentUser)) {
+            sendMessage(true);
+        } else {
+            // 否則跳到下一個
+            goToNext();
+        }
+    }
+    
+    // 停止自動執行
+    function stopAuto() {
+        isAutoRunning = false;
+        console.log('⏸️ 已停止自動執行');
+        updateStatus('⏸️ 已暫停');
     }
 
     // 跳過當前用戶
@@ -251,14 +394,20 @@ https://keybox.cc/NSJHKj
         if (username) {
             console.warn(`⚠️ 手動跳過: ${username}`);
             skippedCount++;
-            skippedUsers.push(username);
+            if (!skippedUsers.includes(username)) {
+                skippedUsers.push(username);
+            }
+            if (!processedUsers.includes(username)) {
+                processedUsers.push(username);
+            }
+            saveProgress();
             updateStatus(`⚠️ 已跳過: ${username}`);
         }
         // 延遲後再跳轉
         setTimeout(goToNext, 500);
     }
 
-    // 前往下一個
+    // 前往下一個（跳過已處理的用戶）
     function goToNext() {
         const currentUser = getCurrentUsername();
         
@@ -268,28 +417,32 @@ https://keybox.cc/NSJHKj
             currentPos = userList.indexOf(currentUser);
         }
         
-        // 從當前位置的下一個開始找
+        // 從當前位置的下一個開始找未處理的用戶
         let nextPos = currentPos + 1;
         
-        // 如果已經是最後一個或超出範圍
-        if (nextPos >= userList.length) {
-            console.log('🎉 全部完成！');
-            console.log(`📊 成功: ${successCount}, 失敗: ${failedCount}, 跳過: ${skippedCount}`);
-            
-            if (skippedUsers.length > 0) {
-                console.log('📝 跳過的用戶:', skippedUsers.join(', '));
-                navigator.clipboard.writeText(skippedUsers.join('\n')).catch(() => {});
+        while (nextPos < userList.length) {
+            const candidate = userList[nextPos];
+            // 如果這個用戶還沒處理過，就跳到這個用戶
+            if (!processedUsers.includes(candidate)) {
+                console.log(`當前: ${currentUser} (位置 ${currentPos}) -> 下一個: ${candidate} (位置 ${nextPos})`);
+                console.log(`跳過已處理的用戶，找到未處理的: ${candidate}`);
+                window.location.href = `https://www.instagram.com/${candidate}/`;
+                return;
             }
-            
-            updateStatus('✅ 全部完成！');
-            return;
+            nextPos++;
         }
-
-        const nextUser = userList[nextPos];
-        console.log(`當前: ${currentUser} (位置 ${currentPos}) -> 下一個: ${nextUser} (位置 ${nextPos})`);
         
-        // 跳轉到下一個用戶
-        window.location.href = `https://www.instagram.com/${nextUser}/`;
+        // 所有用戶都處理完了
+        console.log('🎉 全部完成！');
+        console.log(`📊 成功: ${successCount}, 失敗: ${failedCount}, 跳過: ${skippedCount}`);
+        console.log(`📋 已處理: ${processedUsers.length}/${userList.length} 個用戶`);
+        
+        if (skippedUsers.length > 0) {
+            console.log('📝 跳過的用戶:', skippedUsers.join(', '));
+            navigator.clipboard.writeText(skippedUsers.join('\n')).catch(() => {});
+        }
+        
+        updateStatus('✅ 全部完成！');
     }
 
     // 創建控制面板
@@ -321,18 +474,40 @@ https://keybox.cc/NSJHKj
                 <div style="color: #ff6d00;">⚠️ 跳過: <span id="ig-skip">0</span></div>
                 <div style="color: #d32f2f;">❌ 失敗: <span id="ig-fail">0</span></div>
             </div>
-            <button id="ig-send" style="width: 100%; padding: 10px; background: #0095f6; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; margin-bottom: 8px;">📤 發送訊息</button>
-            <button id="ig-skip-btn" style="width: 100%; padding: 10px; background: #ff9800; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; margin-bottom: 8px;">⏭️ 跳過</button>
-            <button id="ig-next" style="width: 100%; padding: 10px; background: #4caf50; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; margin-bottom: 8px;">➡️ 下一個</button>
+            <button id="ig-start" style="width: 100%; padding: 10px; background: #4caf50; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; margin-bottom: 8px;">▶️ 開始自動執行</button>
+            <button id="ig-stop" style="width: 100%; padding: 10px; background: #ff9800; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; margin-bottom: 8px; display: none;">⏸️ 暫停</button>
+            <button id="ig-skip-btn" style="width: 100%; padding: 10px; background: #ff9800; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; margin-bottom: 8px;">⏭️ 跳過此用戶</button>
+            <button id="ig-clear" style="width: 100%; padding: 10px; background: #f44336; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; margin-bottom: 8px;">🗑️ 清除進度</button>
             <div id="ig-status" style="margin-top: 10px; padding: 8px; background: #f5f5f5; border-radius: 6px; font-size: 12px; word-break: break-all;">準備就緒</div>
         `;
 
         document.body.appendChild(panel);
 
         // 事件監聽
-        document.getElementById('ig-send').addEventListener('click', sendMessage);
-        document.getElementById('ig-skip-btn').addEventListener('click', skipUser);
-        document.getElementById('ig-next').addEventListener('click', goToNext);
+        document.getElementById('ig-start').addEventListener('click', () => {
+            document.getElementById('ig-start').style.display = 'none';
+            document.getElementById('ig-stop').style.display = 'block';
+            startAuto();
+        });
+        
+        document.getElementById('ig-stop').addEventListener('click', () => {
+            document.getElementById('ig-start').style.display = 'block';
+            document.getElementById('ig-stop').style.display = 'none';
+            stopAuto();
+        });
+        
+        document.getElementById('ig-skip-btn').addEventListener('click', () => {
+            stopAuto();
+            skipUser();
+        });
+        
+        document.getElementById('ig-clear').addEventListener('click', () => {
+            if (confirm('確定要清除所有進度嗎？')) {
+                clearProgress();
+                updateStatus('🗑️ 進度已清除');
+                setTimeout(() => location.reload(), 1000);
+            }
+        });
 
         // 更新顯示
         setInterval(() => {
@@ -350,6 +525,8 @@ https://keybox.cc/NSJHKj
         setTimeout(createPanel, 2000);
         console.log('✅ Instagram 自動訊息工具已載入');
         console.log('📝 用戶列表:', userList);
+        console.log('💾 已處理:', processedUsers.length, '/', userList.length);
+        console.log('📊 統計 - 成功:', successCount, '跳過:', skippedCount, '失敗:', failedCount);
     }
 
 })();
