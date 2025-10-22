@@ -1,0 +1,31 @@
+2025-10-23 00:24:37,451 - INFO - 瀏覽器初始化成功
+2025-10-23 00:24:47,783 - ERROR - 登入失敗
+2025-10-23 00:24:50,059 - INFO - 瀏覽器已關閉
+2025-10-23 00:30:16,071 - INFO - 瀏覽器初始化成功
+2025-10-23 00:30:41,404 - INFO - 當前頁面: https://www.instagram.com/accounts/login/
+2025-10-23 00:30:41,445 - ERROR - 登入錯誤: 
+2025-10-23 00:30:43,692 - INFO - 瀏覽器已關閉
+2025-10-23 00:34:05,832 - INFO - 使用 Chrome Profile: C:\Users\USER\AppData\Local\Google\Chrome\User Data
+2025-10-23 00:34:09,479 - ERROR - 瀏覽器初始化失敗: Message: session not created: probably user data directory is already in use, please specify a unique value for --user-data-dir argument, or don't use --user-data-dir
+Stacktrace:
+	GetHandleVerifier [0x0x7ff6284b1eb5+80197]
+	GetHandleVerifier [0x0x7ff6284b1f10+80288]
+	(No symbol) [0x0x7ff6282302fa]
+	(No symbol) [0x0x7ff62826f87b]
+	(No symbol) [0x0x7ff628269bd0]
+	(No symbol) [0x0x7ff6282be0ef]
+	(No symbol) [0x0x7ff6282bd870]
+	(No symbol) [0x0x7ff6282b0153]
+	(No symbol) [0x0x7ff628278b02]
+	(No symbol) [0x0x7ff6282798d3]
+	GetHandleVerifier [0x0x7ff62876e83d+2949837]
+	GetHandleVerifier [0x0x7ff628768c6a+2926330]
+	GetHandleVerifier [0x0x7ff6287886c7+3055959]
+	GetHandleVerifier [0x0x7ff6284ccfee+191102]
+	GetHandleVerifier [0x0x7ff6284d50af+224063]
+	GetHandleVerifier [0x0x7ff6284baf64+117236]
+	GetHandleVerifier [0x0x7ff6284bb119+117673]
+	GetHandleVerifier [0x0x7ff6284a10a8+11064]
+	BaseThreadInitThunk [0x0x7fffa3fa7374+20]
+	RtlUserThreadStart [0x0x7fffa48fcc91+33]
+
